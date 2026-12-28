@@ -220,11 +220,6 @@ local function invite(name)
   if not ok then PP.Print("Invite error for " .. name .. ": " .. tostring(err)) end
 end
 
-local function convertToRaid()
-  local fn = (C_PartyInfo and C_PartyInfo.ConvertToRaid) or ConvertToRaid
-  if fn then pcall(fn) end
-end
-
 function PP.Run(p)
   if not p then return end
   if IsInGroup() and not UnitIsGroupLeader("player") then
@@ -240,37 +235,27 @@ function PP.Run(p)
     if k ~= me and not present[k] then todo[#todo + 1] = m end
   end
 
+  -- Never convert to a raid: only the free slots are filled, whoever does not fit is reported.
   local size = math.max(GetNumGroupMembers() or 0, 1)
-  local needRaid = not IsInRaid() and (size + #todo) > 5
-  local free = IsInRaid() and (40 - size) or (5 - size)
-  local now, later = {}, {}
+  local free = math.max((IsInRaid() and 40 or 5) - size, 0)
+  local now, left = {}, {}
   for i, m in ipairs(todo) do
-    if i <= free then now[#now + 1] = m else later[#later + 1] = m end
+    if i <= free then now[#now + 1] = m else left[#left + 1] = m end
   end
   for _, m in ipairs(now) do invite(m) end
 
   local grouped = IsInGroup() and (GetNumGroupMembers() or 0) > 1
-  if needRaid and grouped and UnitIsGroupLeader("player") then
-    -- party is already full: convert now, the roster update that follows invites the rest
-    convertToRaid()
-  end
   local leader = UnitIsGroupLeader("player")
-  local lootNow = grouped and leader and not needRaid
-  local lootLater = (not grouped) or (leader and needRaid)
 
   if #now > 0 then PP.Print("Inviting " .. table.concat(now, ", ") .. ".") end
+  if #left > 0 then PP.Print("No free slot for " .. table.concat(left, ", ") .. ".") end
   if #todo == 0 and #p.members > 0 then PP.Print("Everyone from \"" .. p.name .. "\" is already in the group.") end
 
-  if lootNow then PP.ApplyLoot(p) end
+  if grouped and leader then PP.ApplyLoot(p) end
   if grouped and not leader then PP.Print("Loot: only the group leader can change it.") end
-  if lootLater or #later > 0 then
-    PP.pending = {
-      profile = p, expires = GetTime() + PP.PENDING_SECONDS,
-      loot = lootLater, needRaid = needRaid, later = later,
-    }
-    if lootLater then
-      PP.Print("Loot (" .. PP.LootText(p.loot) .. ") will be set as soon as the first one joins.")
-    end
+  if not grouped then
+    PP.pending = { profile = p, expires = GetTime() + PP.PENDING_SECONDS }
+    PP.Print("Loot (" .. PP.LootText(p.loot) .. ") will be set as soon as the first one joins.")
   else
     PP.pending = nil
   end
@@ -287,24 +272,8 @@ local function onRoster()
   if not pd then return end
   if GetTime() > pd.expires then PP.pending = nil; return end
   if not IsInGroup() or (GetNumGroupMembers() or 0) < 2 or not UnitIsGroupLeader("player") then return end
-  if pd.needRaid and not IsInRaid() then
-    if not pd.converting then
-      pd.converting = true
-      convertToRaid()
-    end
-    return -- the next roster update (now a raid) invites the rest
-  end
-  if #pd.later > 0 and IsInRaid() then
-    local rest = pd.later
-    pd.later = {}
-    for _, m in ipairs(rest) do invite(m) end
-    PP.Print("Raid formed, inviting " .. table.concat(rest, ", ") .. ".")
-  end
-  if pd.loot then
-    pd.loot = false
-    PP.ApplyLoot(pd.profile)
-  end
-  if not pd.loot and #pd.later == 0 then PP.pending = nil end
+  PP.pending = nil
+  PP.ApplyLoot(pd.profile)
 end
 
 -- ---------------------------------------------------------------- action bar macro

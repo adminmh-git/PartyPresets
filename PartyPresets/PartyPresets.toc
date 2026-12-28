@@ -2,7 +2,7 @@
 ## Title: PartyPresets
 ## Notes: Saved group profiles: one button invites the members and sets the loot rules. Minimap button, /pp
 ## Author: adminmh-git
-## Version: 1.1.1
+## Version: 1.1.2
 ## OptionalDeps: EllesmereUI
 ## SavedVariables: PartyPresetsDB
 ## IconTexture: Interface\Icons\Spell_Holy_PrayerOfFortitude
